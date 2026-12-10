@@ -1,0 +1,1043 @@
+openapi: 3.0.3
+info:
+  title: First App REST API
+  version: "1.0"
+  description: >-
+    REST API contoh clean architecture: Express 5, PostgreSQL (SQL mentah via
+    `pg`), Redis, dan JWT.
+
+
+    Arsitektur berlapis: routes → controllers → services → repositories →
+    PostgreSQL.
+
+    Semua response memakai envelope standar `{ success, message, data?, error?,
+    errors? }` —
+
+    kecuali `GET /` yang mengembalikan `{ "message": "Hello World!" }` tanpa
+    envelope.
+
+    ID pada path divalidasi sebagai bilangan bulat positif; nilai tidak valid
+    diperlakukan sebagai tidak ditemukan (404).
+servers:
+  - url: http://localhost:3000
+    description: Server lokal
+tags:
+  - name: Health
+    description: Health check dependency
+  - name: Auth
+    description: Registrasi, verifikasi email, login, refresh token, reset password
+  - name: Posts
+    description: CRUD post (wajib bearer token)
+  - name: Categories
+    description: CRUD category (wajib bearer token)
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      description: Envelope response standar. Field data/error/errors dihilangkan bila
+        kosong.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data: {}
+        error:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+      required:
+        - success
+        - message
+    FieldError:
+      type: object
+      properties:
+        field:
+          type: string
+          example: Email
+        message:
+          type: string
+          example: Must be a valid email address
+    ErrorEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+      example:
+        success: false
+        message: Validation error
+        errors:
+          - field: Email
+            message: Must be a valid email address
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Budi Santoso
+        email:
+          type: string
+          format: email
+          example: budi@example.com
+        phone:
+          type: string
+          example: "081234567890"
+    LoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+          example: 900
+        token_type:
+          type: string
+          example: Bearer
+        user:
+          $ref: "#/components/schemas/UserResponse"
+    CategoryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        category:
+          type: string
+          example: Teknologi
+        created_at:
+          type: string
+          example: 2025-01-01T10:00:00+07:00
+        updated_at:
+          type: string
+          example: 2025-01-01T10:00:00+07:00
+    PostResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: Judul Post
+        content:
+          type: string
+          example: Isi post minimal tiga karakter
+        category_id:
+          type: integer
+          example: 1
+        category:
+          $ref: "#/components/schemas/CategoryResponse"
+        created_at:
+          type: string
+          example: 2025-01-01T10:00:00+07:00
+        updated_at:
+          type: string
+          example: 2025-01-01T10:00:00+07:00
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - degraded
+        database:
+          type: string
+          enum:
+            - ok
+            - down
+        redis:
+          type: string
+          enum:
+            - ok
+            - down
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - phone
+        - password
+        - confirm_password
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        phone:
+          type: string
+          minLength: 10
+          maxLength: 15
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+        confirm_password:
+          type: string
+          description: Harus sama dengan password
+    VerifyEmailRequest:
+      type: object
+      required:
+        - email
+        - otp
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        otp:
+          type: string
+          description: 6 digit
+          example: "123456"
+    ResendOTPRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+    RefreshRequest:
+      type: object
+      required:
+        - refresh_token
+      properties:
+        refresh_token:
+          type: string
+    LogoutRequest:
+      type: object
+      required:
+        - refresh_token
+      properties:
+        refresh_token:
+          type: string
+    ForgotPasswordRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+    ResetPasswordRequest:
+      type: object
+      required:
+        - email
+        - otp
+        - password
+        - confirm_password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        otp:
+          type: string
+          description: 6 digit
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+        confirm_password:
+          type: string
+          description: Harus sama dengan password
+    CreateCategoryRequest:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          minLength: 2
+          maxLength: 100
+    UpdateCategoryRequest:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          minLength: 2
+          maxLength: 100
+    CreatePostRequest:
+      type: object
+      required:
+        - title
+        - content
+        - category_id
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 255
+        content:
+          type: string
+          minLength: 3
+        category_id:
+          type: integer
+          minimum: 1
+    UpdatePostRequest:
+      type: object
+      required:
+        - title
+        - content
+        - category_id
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 255
+        content:
+          type: string
+          minLength: 3
+        category_id:
+          type: integer
+          minimum: 1
+paths:
+  /:
+    get:
+      tags:
+        - Health
+      summary: Hello World
+      description: Selalu 200 dengan body `{"message":"Hello World!"}` tanpa envelope.
+      security: &a1 []
+      responses:
+        "200":
+          description: Hello World
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Hello World!
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Memeriksa status server beserta koneksi database dan Redis (timeout
+        2 detik).
+      security: *a1
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Service unhealthy (status degraded)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Register new user
+      description: Mendaftarkan user baru dengan `is_active=false` lalu mengirim OTP 6
+        digit ke email. Rate limit 5 req/detik dengan burst 10 per IP.
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User registered successfully. Please check your email for OTP
+            verification code.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/UserResponse"
+        "400":
+          description: Email already registered / Phone number already registered /
+            Password and confirm password do not match / Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": &a2
+          description: Terlalu banyak request (429 Too many requests. Please slow down.)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to register user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/verify-email:
+    post:
+      tags:
+        - Auth
+      summary: Verify email with OTP
+      description: Memverifikasi OTP registrasi; akun menjadi aktif dan bisa login.
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "200":
+          description: Email verified successfully. You can now login.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/UserResponse"
+        "400":
+          description: Email already verified / Invalid OTP code / OTP has expired. Please
+            request a new one / Maximum OTP attempts exceeded. Please request a
+            new one / OTP not found. Please request a new one
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": *a2
+        "500":
+          description: Failed to verify email
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/resend-otp:
+    post:
+      tags:
+        - Auth
+      summary: Resend OTP verification
+      description: Mengirim ulang kode OTP verifikasi ke email user yang belum
+        terverifikasi.
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendOTPRequest"
+      responses:
+        "200":
+          description: OTP sent successfully. Please check your email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: Email already verified / Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": *a2
+        "500":
+          description: Failed to resend OTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Login user
+      description: Login dengan email dan password; mengembalikan access token JWT dan
+        refresh token.
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/LoginResponse"
+        "400": &a3
+          description: Validation error atau Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "403":
+          description: Email not verified. Please verify your email with OTP first / User
+            account is inactive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": *a2
+        "500":
+          description: Failed to login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Refresh access token
+      description: Menukar refresh token valid dengan pair baru (rotasi); token lama
+        langsung di-revoke.
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/LoginResponse"
+        "400": *a3
+        "401":
+          description: Invalid or expired refresh token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "403":
+          description: User account is inactive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": *a2
+        "500":
+          description: Failed to refresh token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Logout user
+      description: "Me-revoke refresh token. Idempoten: token yang sudah revoked tetap 200."
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+      responses:
+        "200":
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: Invalid refresh token / Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": *a2
+        "500":
+          description: Failed to logout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/auth/forgot-password:
+    post:
+      tags:
+        - Auth
+      summary: Forgot password
+      description: Mengirim OTP reset password. Selalu 200 meskipun email tidak
+        terdaftar (anti-enumeration).
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "200":
+          description: If the email is registered, a password reset OTP has been sent to
+            your email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400": *a3
+        "429": *a2
+  /api/auth/reset-password:
+    post:
+      tags:
+        - Auth
+      summary: Reset password
+      description: Memverifikasi OTP reset password, mengganti password, lalu
+        me-revoke semua refresh token user.
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password reset successfully. Please login with your new password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: Invalid OTP code / OTP has expired. Please request a new one /
+            Maximum OTP attempts exceeded. Please request a new one / OTP not
+            found. Please request a new one / Password and confirm password do
+            not match / Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "429": *a2
+        "500":
+          description: Failed to reset password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/posts:
+    get:
+      tags:
+        - Posts
+      summary: Get all posts
+      description: Mengambil semua post beserta relasi category (urut id menurun).
+      security: &a4
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Lists Data Posts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/PostResponse"
+        "401": &a5
+          description: Missing/invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to fetch posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    post:
+      tags:
+        - Posts
+      summary: Create a post
+      description: Membuat post baru; `category_id` wajib merujuk category yang ada.
+      security: *a4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePostRequest"
+      responses:
+        "201":
+          description: Post Created Successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PostResponse"
+        "400": *a3
+        "401": *a5
+        "404":
+          description: Category not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to create post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/posts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Post ID
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags:
+        - Posts
+      summary: Get post by ID
+      description: Mengambil detail satu post beserta category.
+      security: *a4
+      responses:
+        "200":
+          description: "Detail Data Post By ID : {id}"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PostResponse"
+        "401": *a5
+        "404":
+          description: Record not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to fetch post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    put:
+      tags:
+        - Posts
+      summary: Update a post
+      description: Mengubah title, content, dan category_id post.
+      security: *a4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePostRequest"
+      responses:
+        "200":
+          description: Post Updated Successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PostResponse"
+        "400": *a3
+        "401": *a5
+        "404":
+          description: Record not found! / Category not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to update post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    delete:
+      tags:
+        - Posts
+      summary: Delete a post
+      description: Hard delete post berdasarkan ID.
+      security: *a4
+      responses:
+        "200":
+          description: Post Deleted Successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401": *a5
+        "404":
+          description: Record not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to delete post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/categories:
+    get:
+      tags:
+        - Categories
+      summary: Get all categories
+      description: Mengambil semua category yang belum dihapus (soft delete).
+      security: *a4
+      responses:
+        "200":
+          description: Lists Data Categories
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CategoryResponse"
+        "401": *a5
+        "500":
+          description: Failed to fetch categories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    post:
+      tags:
+        - Categories
+      summary: Create a category
+      description: Membuat category baru dengan nama 2–100 karakter.
+      security: *a4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCategoryRequest"
+      responses:
+        "201":
+          description: Category Created Successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CategoryResponse"
+        "400": *a3
+        "401": *a5
+        "500":
+          description: Failed to create category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Category ID
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags:
+        - Categories
+      summary: Get category by ID
+      description: Mengambil detail satu category.
+      security: *a4
+      responses:
+        "200":
+          description: "Detail Data Category By ID : {id}"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CategoryResponse"
+        "401": *a5
+        "404":
+          description: Record not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to fetch category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    put:
+      tags:
+        - Categories
+      summary: Update a category
+      description: Mengubah nama category.
+      security: *a4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCategoryRequest"
+      responses:
+        "200":
+          description: Category Updated Successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CategoryResponse"
+        "400": *a3
+        "401": *a5
+        "404":
+          description: Record not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to update category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    delete:
+      tags:
+        - Categories
+      summary: Delete a category
+      description: "Soft delete: `deleted_at` diisi, row tetap ada."
+      security: *a4
+      responses:
+        "200":
+          description: Category Deleted Successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401": *a5
+        "404":
+          description: Record not found!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: Failed to delete category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"

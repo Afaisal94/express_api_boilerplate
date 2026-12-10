@@ -1,0 +1,45 @@
+{
+  "name": "express-api-boilerplate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "REST API boilerplate dengan Node.js + Express 5 + PostgreSQL + Redis — kontrak identik dengan implementasi Go/Gin",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "migrate": "node src/database/migrate.js",
+    "swagger:build": "node scripts/generate-swagger.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.6.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.14.0",
+    "@vitest/coverage-v8": "^2.1.8",
+    "eslint": "^9.14.0",
+    "globals": "^15.12.0",
+    "pino-pretty": "^11.3.0",
+    "supertest": "^7.0.0",
+    "vitest": "^2.1.8"
+  }
+}

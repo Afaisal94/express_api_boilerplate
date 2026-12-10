@@ -1,0 +1,30 @@
+# Dependency & artefak lokal
+node_modules
+coverage
+.vitest
+
+# Secret
+.env
+.env.*
+!.env.example
+
+# Version control & editor
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Docker & tooling (tidak diperlukan di dalam image)
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Dokumentasi & test
+docs/*.tmp
+*.log
+tmp
+tests
+
+# Dokumentasi proyek (PRD/README tetap di repo, tidak perlu di image)
+PRD.md

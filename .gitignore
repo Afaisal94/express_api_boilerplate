@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Environment — jangan pernah commit secret
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Coverage & test output
+coverage/
+.vitest/
+
+# Runtime
+tmp/
+pids/
+*.pid
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
